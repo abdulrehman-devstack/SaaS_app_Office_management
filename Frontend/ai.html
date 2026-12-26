@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude AI Assistant — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <link rel="shortcut icon" href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w" type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Claude Assistant AI</h1>
+                <p class="page-subtitle">Ask Claude Assistant about projects, break down tasks, review risks, and draft
+                    client updates.</p>
+            </div>
+            <span class="badge active" id="claude-active-model">claude-sonnet-4-5</span>
+        </div>
+
+        <div class="equal-grid">
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Claude Copilot Q&A</h2>
+                </div>
+                <div class="field">
+                    <textarea class="textarea" id="ai-q" rows="3" minlength="2"
+                        placeholder="Ask Claude Assistant about projects, tasks, or priorities..."></textarea>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="runClaudeAsk()">Ask Claude</button>
+                <div id="out-ask" style="margin-top:14px;"></div>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Claude Task Planner</h2>
+                </div>
+                <div class="field">
+                    <textarea class="textarea" id="ai-req" rows="3"
+                        placeholder="Paste project scope to break down into tasks..."></textarea>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="runClaudePlan()">Generate Tasks</button>
+                <div id="out-plan" style="margin-top:14px;"></div>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Project Health & Risk Review</h2>
+                </div>
+                <div class="field"><input class="input" type="number" id="ai-pid" min="1"
+                        placeholder="Project ID (e.g. 1)" /></div>
+                <button type="button" class="btn btn-primary" onclick="runClaudeSummary()">Analyze Project</button>
+                <div id="out-summary" style="margin-top:14px;"></div>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Client Update Email Draft</h2>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div class="field"><input class="input" type="number" id="ai-did" min="1"
+                            placeholder="Project ID" /></div>
+                    <div class="field">
+                        <select class="select" id="ai-tone">
+                            <option value="friendly">Friendly</option>
+                            <option value="formal">Formal</option>
+                            <option value="concise">Concise</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="runClaudeEmail()">Draft Client Email</button>
+                <div id="out-email" style="margin-top:14px;"></div>
+            </section>
+        </div>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+        initAppLayout("ai");
+        const claudeCfg = JSON.parse(localStorage.getItem("claude_ai_cfg") || "{}");
+        document.getElementById("claude-active-model").textContent = claudeCfg.model || "claude-sonnet-4-5";
+
+        function box(html) {
+            return `<div style="background:var(--bg-page);border:1px solid var(--border-light);border-radius:10px;padding:13px;font-size:0.86rem;line-height:1.6;">${html}</div>`;
+        }
+
+        async function runClaudeAsk() {
+            const target = document.getElementById("out-ask");
+            const question = document.getElementById("ai-q").value.trim();
+            if (question.length < 2) return showToast("Enter at least 2 characters", "error");
+            target.innerHTML = skeletonRows(2);
+            try {
+                const res = await apiRequest("/ai/assistant", {
+                    method: "POST",
+                    body: JSON.stringify({ question }),
+                });
+                const refs = (res.referenced_areas || []).length
+                    ? `<div style="margin-top:8px;font-size:0.78rem;color:var(--ink-secondary);">Areas: ${escapeHtml(res.referenced_areas.join(", "))}</div>`
+                    : "";
+                target.innerHTML = box(`${escapeHtml(res.answer || "")}${refs}`);
+            } catch (err) {
+                target.innerHTML = "";
+                showToast(err.message, "error");
+            }
+        }
+
+        async function runClaudePlan() {
+                const target = document.getElementById("out-plan");
+                const reqText = document.getElementById("ai-req").value.trim();
+                if (!reqText) return showToast("Enter project scope first", "error");
+                target.innerHTML = skeletonRows(2);
+                try {
+                    const res = await apiRequest(
+                        `/ai/generate-tasks?requirement_text=${encodeURIComponent(reqText)}`,
+                        { method: "POST" }
+                    );
+                    const tasks = res.tasks || [];
+                    target.innerHTML = box(
+                        tasks.length
+                            ? tasks.map((t) => `<div style="margin-bottom:6px;"><strong>• ${escapeHtml(t.title)}</strong> <span class="badge">${escapeHtml(t.priority || "medium")}</span></div>`).join("")
+                            : escapeHtml(res.objective || "Tasks generated.")
+                    );
+                } catch (err) {
+                    target.innerHTML = "";
+                    showToast(err.message, "error");
+                }
+            }
+
+        async function runClaudeSummary() {
+            const target = document.getElementById("out-summary");
+            const id = Number(document.getElementById("ai-pid").value);
+            if (!id) return showToast("Enter a valid Project ID", "error");
+            target.innerHTML = skeletonRows(2);
+            try {
+                const res = await apiRequest(`/ai/project-summary/${id}`);
+                target.innerHTML = box(`
+          <strong>Facts:</strong><br>${(res.facts || []).map((f) => "• " + escapeHtml(f)).join("<br>") || "None"}<br><br>
+          <strong>Risks:</strong><br>${(res.risks || []).map((r) => "• " + escapeHtml(r)).join("<br>") || "None"}<br><br>
+          <strong>Suggestions:</strong><br>${(res.suggestions || []).map((s) => "• " + escapeHtml(s)).join("<br>") || "None"}
+        `);
+            } catch (err) {
+                target.innerHTML = "";
+                showToast(err.message, "error");
+            }
+        }
+
+        async function runClaudeEmail() {
+            const target = document.getElementById("out-email");
+            const id = Number(document.getElementById("ai-did").value);
+            if (!id) return showToast("Enter a valid Project ID", "error");
+            target.innerHTML = skeletonRows(2);
+            try {
+                const res = await apiRequest(`/ai/client-update-draft/${id}`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        tone: document.getElementById("ai-tone").value,
+                        include_next_steps: true,
+                    }),
+                });
+                target.innerHTML = box(`<strong>Subject:</strong> ${escapeHtml(res.subject || "")}<br><br><div style="white-space:pre-wrap;">${escapeHtml(res.body || "")}</div>`);
+            } catch (err) {
+                target.innerHTML = "";
+                showToast(err.message, "error");
+            }
+        }
+    </script>
+</body>
+
+</html>

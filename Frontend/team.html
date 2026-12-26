@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Team — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <link rel="shortcut icon"
+        href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w"
+        type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Team Members</h1>
+                <p class="page-subtitle">Current workspace profile & User ID for task assignment.</p>
+            </div>
+        </div>
+
+        <section class="card" style="margin-bottom:20px;">
+            <div id="team-loader"></div>
+            <div class="table-wrap" id="team-box" style="display:none;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>User ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                        </tr>
+                    </thead>
+                    <tbody id="team-tbody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card" id="admin-role-card" style="display:none;max-width:520px;">
+            <div class="card-head">
+                <h2 class="card-title">Update User Role (Admin Only)</h2>
+            </div>
+            <form id="role-update-form">
+                <div class="field">
+                    <label>User ID</label>
+                    <input class="input" type="number" id="role-user-id" min="1" required />
+                </div>
+                <div class="field">
+                    <label>New Role</label>
+                    <select class="select" id="role-new-value">
+                        <option value="team_member">team_member</option>
+                        <option value="manager">manager</option>
+                        <option value="client">client</option>
+                        <option value="admin">admin</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Update Role</button>
+            </form>
+        </section>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+        initAppLayout("team");
+        (async () => {
+            const loader = document.getElementById("team-loader");
+            const box = document.getElementById("team-box");
+            loader.innerHTML = skeletonRows(2);
+            try {
+                const me = await apiRequest("/auth/me");
+                localStorage.setItem("user_info", JSON.stringify(me));
+                const role = me.role_name || me.role || "user";
+                document.getElementById("team-tbody").innerHTML = `
+          <tr>
+            <td>#${escapeHtml(me.id ?? 1)}</td>
+            <td><strong>${escapeHtml(me.name || "Member")}</strong></td>
+            <td>${escapeHtml(me.email || "")}</td>
+            <td><span class="badge active">${escapeHtml(role)}</span></td>
+          </tr>
+        `;
+                if (role === "admin") {
+                    document.getElementById("admin-role-card").style.display = "block";
+                }
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                loader.style.display = "none";
+                box.style.display = "block";
+            }
+        })();
+
+        document.getElementById("role-update-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const userId = Number(document.getElementById("role-user-id").value);
+            const newRole = document.getElementById("role-new-value").value;
+            try {
+                const res = await apiRequest(`/users/${userId}/role?new_role=${encodeURIComponent(newRole)}`, {
+                    method: "PATCH",
+                });
+                showToast(`Updated ${res.email} to ${res.role}`, "success");
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+    </script>
+</body>
+
+</html>

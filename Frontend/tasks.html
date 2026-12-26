@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tasks — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <link rel="shortcut icon" href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w" type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Tasks</h1>
+                <p class="page-subtitle">Assign tasks to team members, change stage, edit, or delete.</p>
+            </div>
+            <select class="select" id="t-filter" style="width:auto;" onchange="loadTasks()">
+                <option value="">All Tasks</option>
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="in_review">In Review</option>
+                <option value="done">Done</option>
+            </select>
+        </div>
+
+        <div class="split-grid">
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Assign Task</h2>
+                </div>
+                <form id="t-create-form">
+                    <div class="field"><label>Project ID</label><input class="input" type="number" id="t-proj" min="1"
+                            required /></div>
+                    <div class="field"><label>Task Title</label><input class="input" id="t-title" minlength="2"
+                            maxlength="180" required /></div>
+                    <div class="field"><label>Assignee User ID (Optional)</label><input class="input" type="number"
+                            id="t-user" min="1" placeholder="e.g. 1" /></div>
+                    <div class="field">
+                        <label>Priority</label>
+                        <select class="select" id="t-prio">
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div class="field"><label>Due Date</label><input class="input" type="date" id="t-due" /></div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">Add Task</button>
+                </form>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Task Board</h2>
+                </div>
+                <div id="t-loader"></div>
+                <div class="table-wrap" id="t-table-box" style="display:none;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Task</th>
+                                <th>Stage</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="t-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <div class="modal-backdrop" id="t-edit-modal">
+            <div class="modal-card">
+                <div class="card-head">
+                    <h3 class="card-title">Edit Task</h3><button type="button" class="btn btn-secondary btn-sm"
+                        onclick="closeTModal()">✕</button>
+                </div>
+                <form id="t-edit-form">
+                    <input type="hidden" id="et-id" />
+                    <div class="field"><label>Task Title</label><input class="input" id="et-title" minlength="2"
+                            required /></div>
+                    <div class="field"><label>Assignee User ID</label><input class="input" type="number" id="et-user"
+                            min="1" /></div>
+                    <div class="field">
+                        <label>Stage</label>
+                        <select class="select" id="et-status">
+                            <option value="todo">To Do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="in_review">In Review</option>
+                            <option value="done">Done</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Priority</label>
+                        <select class="select" id="et-prio">
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                        <button type="button" class="btn btn-secondary" onclick="closeTModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+        initAppLayout("tasks");
+        let tasksData = [];
+
+        async function loadTasks() {
+            const loader = document.getElementById("t-loader");
+            const wrap = document.getElementById("t-table-box");
+            loader.innerHTML = skeletonRows(4);
+            loader.style.display = "block";
+            wrap.style.display = "none";
+
+            const st = document.getElementById("t-filter").value;
+            try {
+                const res = await apiRequest(`/tasks${st ? `?status=${encodeURIComponent(st)}` : ""}`);
+                tasksData = Array.isArray(res) ? res : res.items || [];
+                document.getElementById("t-tbody").innerHTML = tasksData.length
+                    ? tasksData.map((t) => `
+              <tr>
+                <td>#${t.id}</td>
+                <td><strong>${escapeHtml(t.title)}</strong><div style="font-size:0.78rem;color:var(--ink-secondary);">Project #${t.project_id}${t.assignee_id ? ` • Assignee #${t.assignee_id}` : ""}</div></td>
+                <td>
+                  <select class="select" style="width:auto;padding:5px 8px;font-size:0.8rem;" onchange="quickStage(${t.id}, this.value)">
+                    <option value="todo" ${t.status === "todo" ? "selected" : ""}>To Do</option>
+                    <option value="in_progress" ${t.status === "in_progress" ? "selected" : ""}>In Progress</option>
+                    <option value="in_review" ${t.status === "in_review" ? "selected" : ""}>In Review</option>
+                    <option value="done" ${t.status === "done" ? "selected" : ""}>Done</option>
+                  </select>
+                </td>
+                <td style="text-align:right;white-space:nowrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="openTModal(${t.id})">Edit</button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="delTask(${t.id})">Delete</button>
+                </td>
+              </tr>
+            `).join("")
+                    : `<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:20px;">No tasks found.</td></tr>`;
+            } catch (err) { showToast(err.message, "error"); }
+            finally { loader.style.display = "none"; wrap.style.display = "block"; }
+        }
+
+        document.getElementById("t-create-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const assigneeVal = document.getElementById("t-user").value;
+            try {
+                await apiRequest("/tasks", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        project_id: Number(document.getElementById("t-proj").value),
+                        title: document.getElementById("t-title").value.trim(),
+                        assignee_id: assigneeVal ? Number(assigneeVal) : null,
+                        priority: document.getElementById("t-prio").value,
+                        due_date: document.getElementById("t-due").value || null,
+                    }),
+                });
+                e.target.reset();
+                showToast("Task assigned", "success");
+                loadTasks();
+            } catch (err) { showToast(err.message, "error"); }
+        });
+
+        async function quickStage(id, status) {
+            try {
+                await apiRequest(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+                showToast("Stage updated", "success");
+            } catch (err) { showToast(err.message, "error"); }
+        }
+
+        function openTModal(id) {
+            const t = tasksData.find((x) => x.id === id);
+            if (!t) return;
+            document.getElementById("et-id").value = t.id;
+            document.getElementById("et-title").value = t.title || "";
+            document.getElementById("et-user").value = t.assignee_id || "";
+            document.getElementById("et-status").value = t.status || "todo";
+            document.getElementById("et-prio").value = t.priority || "medium";
+            document.getElementById("t-edit-modal").classList.add("open");
+        }
+        function closeTModal() { document.getElementById("t-edit-modal").classList.remove("open"); }
+
+        document.getElementById("t-edit-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const id = document.getElementById("et-id").value;
+            const assigneeVal = document.getElementById("et-user").value;
+            try {
+                await apiRequest(`/tasks/${id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                        title: document.getElementById("et-title").value.trim(),
+                        assignee_id: assigneeVal ? Number(assigneeVal) : null,
+                        status: document.getElementById("et-status").value,
+                        priority: document.getElementById("et-prio").value,
+                    }),
+                });
+                closeTModal();
+                showToast("Task updated", "success");
+                loadTasks();
+            } catch (err) { showToast(err.message, "error"); }
+        });
+
+        async function delTask(id) {
+            if (!confirm("Delete this task?")) return;
+            try {
+                await apiRequest(`/tasks/${id}`, { method: "DELETE" });
+                showToast("Task deleted", "success");
+                loadTasks();
+            } catch (err) { showToast(err.message, "error"); }
+        }
+
+        loadTasks();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <link rel="shortcut icon"
+        href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w"
+        type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Settings</h1>
+                <p class="page-subtitle">Manage your account password, smart SMTP alerts, notifications, and Claude AI
+                    assistant.</p>
+            </div>
+        </div>
+
+        <div class="settings-grid">
+            <aside class="card settings-menu">
+                <button type="button" class="settings-tab-btn active" data-stab="security"
+                    onclick="openSettingsTab('security')">🔐 Account & Password</button>
+                <button type="button" class="settings-tab-btn" data-stab="smtp" onclick="openSettingsTab('smtp')">✉
+                    Smart SMTP Mailer</button>
+                <button type="button" class="settings-tab-btn" data-stab="alerts" onclick="openSettingsTab('alerts')">🔔
+                    Notifications & Alerts</button>
+                <button type="button" class="settings-tab-btn" data-stab="claude" onclick="openSettingsTab('claude')">✦
+                    Claude Assistant AI</button>
+                <button type="button" class="settings-tab-btn" data-stab="exports"
+                    onclick="openSettingsTab('exports')">⬇ Data & Reports</button>
+            </aside>
+
+            <div>
+                <section class="card" id="stab-security">
+                    <div class="card-head">
+                        <h2 class="card-title">Change Password</h2>
+                    </div>
+                    <form id="change-password-form" style="max-width:460px;">
+                        <div class="field"><label>Current Password</label><input class="input" type="password"
+                                id="cp-current" minlength="8" required /></div>
+                        <div class="field"><label>New Password (min 8 chars)</label><input class="input" type="password"
+                                id="cp-new" minlength="8" maxlength="128" required /></div>
+                        <div class="field"><label>Confirm New Password</label><input class="input" type="password"
+                                id="cp-confirm" minlength="8" maxlength="128" required /></div>
+                        <button type="submit" class="btn btn-primary">Update Password</button>
+                    </form>
+                </section>
+
+                <section class="card" id="stab-smtp" style="display:none;">
+                    <div class="card-head">
+                        <h2 class="card-title">Smart SMTP Configuration</h2>
+                    </div>
+                    <form id="smtp-form">
+                        <div class="equal-grid">
+                            <div class="field"><label>SMTP Host</label><input class="input" id="smtp-host"
+                                    placeholder="smtp.gmail.com" /></div>
+                            <div class="field"><label>SMTP Port</label><input class="input" type="number" id="smtp-port"
+                                    placeholder="587" /></div>
+                            <div class="field"><label>SMTP Username / Email</label><input class="input" id="smtp-user"
+                                    placeholder="alerts@company.com" /></div>
+                            <div class="field"><label>SMTP Password / App Password</label><input class="input"
+                                    type="password" id="smtp-pass" placeholder="••••••••••••" /></div>
+                        </div>
+                        <div class="field"><label>From Sender Name & Email</label><input class="input" id="smtp-from"
+                                placeholder="RealiaOps Smart Alerts <alerts@company.com>" /></div>
+                        <div class="toggle-row">
+                            <div>
+                                <div style="font-weight:700;font-size:0.88rem;">Smart Retry & Fallback Queue</div>
+                                <div style="font-size:0.8rem;color:var(--ink-secondary);">Automatically retry failed
+                                    email deliveries and alert on status.</div>
+                            </div>
+                            <input type="checkbox" id="smtp-smart-retry" checked />
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="margin-top:12px;">Save SMTP
+                            Settings</button>
+                    </form>
+                </section>
+
+                <section class="card" id="stab-alerts" style="display:none;">
+                    <div class="card-head">
+                        <h2 class="card-title">Notifications & Live Alerts</h2>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="requestBrowserAlerts()">Enable
+                            Browser Popups</button>
+                    </div>
+                    <div class="toggle-row">
+                        <div>
+                            <div style="font-weight:700;font-size:0.88rem;">Task & Notification Popups</div>
+                            <div style="font-size:0.8rem;color:var(--ink-secondary);">Show alert toast & bell badge when
+                                notifications arrive.</div>
+                        </div>
+                        <input type="checkbox" id="pref-task-alert" checked />
+                    </div>
+                    <div style="margin-top:14px;">
+                        <button type="button" class="btn btn-primary" onclick="saveAlertPrefs()">Save Alert
+                            Preferences</button>
+                    </div>
+                </section>
+
+                <section class="card" id="stab-claude" style="display:none;">
+                    <div class="card-head">
+                        <h2 class="card-title">Claude Assistant AI Configuration</h2>
+                    </div>
+                    <form id="claude-settings-form" style="max-width:520px;">
+                        <div class="field">
+                            <label>Claude Model</label>
+                            <select class="select" id="claude-model">
+                                <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+                                <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+                                <option value="claude-opus-4-1">claude-opus-4-1</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save Claude AI Settings</button>
+                    </form>
+                </section>
+
+                <section class="card" id="stab-exports" style="display:none;">
+                    <div class="card-head">
+                        <h2 class="card-title">Export Workspace Reports</h2>
+                    </div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary"
+                            onclick="downloadExport('/exports/projects.csv', 'projects.csv')">Projects CSV</button>
+                        <button type="button" class="btn btn-secondary"
+                            onclick="downloadExport('/exports/tasks.csv', 'tasks.csv')">Tasks CSV</button>
+                        <button type="button" class="btn btn-secondary"
+                            onclick="downloadExport('/exports/summary.xlsx', 'workspace_summary.xlsx')">Summary
+                            Excel</button>
+                        <button type="button" class="btn btn-primary"
+                            onclick="downloadExport('/exports/summary.pdf', 'summary.pdf')">Summary PDF</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+        initAppLayout("settings");
+
+        function openSettingsTab(tab) {
+            document.querySelectorAll(".settings-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
+            ["security", "smtp", "alerts", "claude", "exports"].forEach((k) => {
+                document.getElementById(`stab-${k}`).style.display = k === tab ? "block" : "none";
+            });
+        }
+
+        const savedSmtp = JSON.parse(localStorage.getItem("smart_smtp_cfg") || "{}");
+        if (savedSmtp.host) document.getElementById("smtp-host").value = savedSmtp.host;
+        if (savedSmtp.port) document.getElementById("smtp-port").value = savedSmtp.port;
+        if (savedSmtp.user) document.getElementById("smtp-user").value = savedSmtp.user;
+        if (savedSmtp.from) document.getElementById("smtp-from").value = savedSmtp.from;
+
+        const savedClaude = JSON.parse(localStorage.getItem("claude_ai_cfg") || "{}");
+        if (savedClaude.model) document.getElementById("claude-model").value = savedClaude.model;
+
+        document.getElementById("change-password-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const old_password = document.getElementById("cp-current").value;
+            const new_password = document.getElementById("cp-new").value;
+            const confirm_password = document.getElementById("cp-confirm").value;
+
+            if (new_password !== confirm_password) {
+                showToast("New passwords do not match", "error");
+                return;
+            }
+
+            try {
+                await apiRequest("/auth/change-password", {
+                    method: "POST",
+                    body: JSON.stringify({ old_password, new_password }),
+                });
+                e.target.reset();
+                showToast("Password changed successfully", "success");
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        });
+
+        document.getElementById("smtp-form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            localStorage.setItem("smart_smtp_cfg", JSON.stringify({
+                host: document.getElementById("smtp-host").value.trim(),
+                port: Number(document.getElementById("smtp-port").value) || 587,
+                user: document.getElementById("smtp-user").value.trim(),
+                from: document.getElementById("smtp-from").value.trim(),
+                smart_retry: document.getElementById("smtp-smart-retry").checked,
+            }));
+            showToast("Smart SMTP settings saved", "success");
+        });
+
+        function requestBrowserAlerts() {
+            if (!("Notification" in window)) {
+                showToast("Browser notifications not supported", "error");
+                return;
+            }
+            Notification.requestPermission().then((perm) => {
+                showToast(perm === "granted" ? "Browser alerts enabled!" : "Alert permission denied", perm === "granted" ? "success" : "info");
+            });
+        }
+
+        function saveAlertPrefs() {
+            localStorage.setItem("alert_prefs", JSON.stringify({
+                task_alert: document.getElementById("pref-task-alert").checked,
+            }));
+            showToast("Alert preferences saved", "success");
+        }
+
+        document.getElementById("claude-settings-form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            localStorage.setItem("claude_ai_cfg", JSON.stringify({
+                model: document.getElementById("claude-model").value,
+            }));
+            showToast("Claude Assistant model saved", "success");
+        });
+    </script>
+</body>
+
+</html>

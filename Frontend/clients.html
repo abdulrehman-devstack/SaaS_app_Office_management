@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clients — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <link rel="shortcut icon" href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w" type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Clients</h1>
+                <p class="page-subtitle">Create, edit, search, and archive client accounts.</p>
+            </div>
+            <input class="input" id="c-search" placeholder="Search clients..." style="max-width:250px;"
+                oninput="onClientSearchInput()" />
+        </div>
+
+        <div class="split-grid">
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Add Client</h2>
+                </div>
+                <form id="client-create-form">
+                    <div class="field"><label>Client / Company Name</label><input class="input" id="c-name"
+                            minlength="2" maxlength="120" required /></div>
+                    <div class="field"><label>Contact Person</label><input class="input" id="c-contact" /></div>
+                    <div class="field"><label>Email</label><input class="input" type="email" id="c-email" /></div>
+                    <div class="field"><label>Phone</label><input class="input" id="c-phone" /></div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">Save Client</button>
+                </form>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">All Clients</h2>
+                </div>
+                <div id="c-loader"></div>
+                <div class="table-wrap" id="c-table-box" style="display:none;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Client</th>
+                                <th>Contact</th>
+                                <th>Status</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="c-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <div class="modal-backdrop" id="c-edit-modal">
+            <div class="modal-card">
+                <div class="card-head">
+                    <h3 class="card-title">Edit Client</h3><button type="button" class="btn btn-secondary btn-sm"
+                        onclick="closeCModal()">✕</button>
+                </div>
+                <form id="c-edit-form">
+                    <input type="hidden" id="ec-id" />
+                    <div class="field"><label>Name</label><input class="input" id="ec-name" minlength="2" required />
+                    </div>
+                    <div class="field"><label>Contact Person</label><input class="input" id="ec-contact" /></div>
+                    <div class="field"><label>Email</label><input class="input" type="email" id="ec-email" /></div>
+                    <div class="field"><label>Phone</label><input class="input" id="ec-phone" /></div>
+                    <div class="field">
+                        <label>Status</label>
+                        <select class="select" id="ec-status">
+                            <option value="active">Active</option>
+                            <option value="archived">Archived</option>
+                        </select>
+                    </div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                        <button type="button" class="btn btn-secondary" onclick="closeCModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+       initAppLayout("clients");
+        let clientsData = [];
+        let searchDebounceTimer = null;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlSearch = urlParams.get("q") || urlParams.get("search");
+        if (urlSearch) {
+            document.getElementById("c-search").value = urlSearch;
+        }
+
+        function onClientSearchInput() {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = setTimeout(loadClients, 200);
+        }
+
+        async function loadClients() {
+            const loader = document.getElementById("c-loader");
+            const wrap = document.getElementById("c-table-box");
+            loader.innerHTML = skeletonRows(4);
+            loader.style.display = "block";
+            wrap.style.display = "none";
+
+            const q = document.getElementById("c-search").value.trim();
+            try {
+                const res = await apiRequest(`/clients${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+                clientsData = Array.isArray(res) ? res : res.items || [];
+                document.getElementById("c-tbody").innerHTML = clientsData.length
+                    ? clientsData.map((c) => `
+              <tr>
+                <td>#${escapeHtml(c.id)}</td>
+                <td><strong>${escapeHtml(c.name)}</strong><div style="font-size:0.78rem;color:var(--ink-secondary);">${escapeHtml(c.email || "")}</div></td>
+                <td>${escapeHtml(c.contact_person || "—")}</td>
+                <td><span class="badge ${escapeHtml(c.status || "active")}">${escapeHtml(c.status || "active")}</span></td>
+                <td style="text-align:right;white-space:nowrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="openCModal(${Number(c.id)})">Edit</button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="archiveClient(${Number(c.id)})">Archive</button>
+                </td>
+              </tr>
+            `).join("")
+                    : `<tr><td colspan="5" style="text-align:center;color:var(--ink-muted);padding:20px;">No clients found.</td></tr>`;
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                loader.style.display = "none";
+                wrap.style.display = "block";
+            }
+        }
+
+        document.getElementById("client-create-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                await apiRequest("/clients", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        name: document.getElementById("c-name").value.trim(),
+                        contact_person: document.getElementById("c-contact").value.trim() || null,
+                        email: document.getElementById("c-email").value.trim() || null,
+                        phone: document.getElementById("c-phone").value.trim() || null,
+                    }),
+                });
+                e.target.reset();
+                showToast("Client saved", "success");
+                await loadClients();
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+
+        function openCModal(id) {
+            const c = clientsData.find((x) => Number(x.id) === Number(id));
+            if (!c) return;
+            document.getElementById("ec-id").value = c.id;
+            document.getElementById("ec-name").value = c.name || "";
+            document.getElementById("ec-contact").value = c.contact_person || "";
+            document.getElementById("ec-email").value = c.email || "";
+            document.getElementById("ec-phone").value = c.phone || "";
+            document.getElementById("ec-status").value = c.status || "active";
+            document.getElementById("c-edit-modal").classList.add("open");
+        }
+
+        function closeCModal() {
+            document.getElementById("c-edit-modal").classList.remove("open");
+        }
+
+        document.getElementById("c-edit-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
+            const id = Number(document.getElementById("ec-id").value);
+            try {
+                await apiRequest(`/clients/${id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                        name: document.getElementById("ec-name").value.trim(),
+                        contact_person: document.getElementById("ec-contact").value.trim() || null,
+                        email: document.getElementById("ec-email").value.trim() || null,
+                        phone: document.getElementById("ec-phone").value.trim() || null,
+                        status: document.getElementById("ec-status").value,
+                    }),
+                });
+                closeCModal();
+                showToast("Client updated", "success");
+                await loadClients();
+            } catch (err) {
+                showToast(err.message, "error");
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+
+        async function archiveClient(id) {
+            if (!confirm("Archive this client?")) return;
+            try {
+                await apiRequest(`/clients/${Number(id)}/archive`, { method: "POST" });
+                showToast("Client archived", "success");
+                await loadClients();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        loadClients();
+    </script>
+</body>
+
+</html>

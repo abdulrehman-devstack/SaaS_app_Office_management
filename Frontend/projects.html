@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Projects — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <link rel="shortcut icon" href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w" type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Projects</h1>
+                <p class="page-subtitle">Create, edit, and track projects linked to your clients.</p>
+            </div>
+            <select class="select" id="p-filter" style="width:auto;" onchange="loadProjects()">
+                <option value="">All Statuses</option>
+                <option value="planned">Planned</option>
+                <option value="active">Active</option>
+                <option value="on_hold">On Hold</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+            </select>
+        </div>
+
+        <div class="split-grid">
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Create Project</h2>
+                </div>
+                <form id="p-create-form">
+                    <div class="field"><label>Client ID</label><input class="input" type="number" id="p-client" min="1"
+                            required /></div>
+                    <div class="field"><label>Project Name</label><input class="input" id="p-name" minlength="2"
+                            maxlength="150" required /></div>
+                    <div class="field"><label>Description</label><textarea class="textarea" id="p-desc"
+                            rows="2"></textarea></div>
+                    <div class="field">
+                        <label>Priority</label>
+                        <select class="select" id="p-prio">
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div class="field"><label>Due Date</label><input class="input" type="date" id="p-due" /></div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">Create Project</button>
+                </form>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Projects List</h2>
+                </div>
+                <div id="p-loader"></div>
+                <div class="table-wrap" id="p-table-box" style="display:none;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Project</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <div class="modal-backdrop" id="p-edit-modal">
+            <div class="modal-card">
+                <div class="card-head">
+                    <h3 class="card-title">Edit Project</h3><button type="button" class="btn btn-secondary btn-sm"
+                        onclick="closePModal()">✕</button>
+                </div>
+                <form id="p-edit-form">
+                    <input type="hidden" id="ep-id" />
+                    <div class="field"><label>Project Name</label><input class="input" id="ep-name" minlength="2"
+                            required /></div>
+                    <div class="field">
+                        <label>Status</label>
+                        <select class="select" id="ep-status">
+                            <option value="planned">Planned</option>
+                            <option value="active">Active</option>
+                            <option value="on_hold">On Hold</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Priority</label>
+                        <select class="select" id="ep-prio">
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+                    <div class="field"><label>Due Date</label><input class="input" type="date" id="ep-due" /></div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                        <button type="button" class="btn btn-secondary" onclick="closePModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+        initAppLayout("projects");
+        let projectsData = [];
+
+        async function loadProjects() {
+            const loader = document.getElementById("p-loader");
+            const wrap = document.getElementById("p-table-box");
+            loader.innerHTML = skeletonRows(4);
+            loader.style.display = "block";
+            wrap.style.display = "none";
+
+            const st = document.getElementById("p-filter").value;
+            try {
+                const res = await apiRequest(`/projects${st ? `?status=${encodeURIComponent(st)}` : ""}`);
+                projectsData = Array.isArray(res) ? res : res.items || [];
+                document.getElementById("p-tbody").innerHTML = projectsData.length
+                    ? projectsData.map((p) => `
+              <tr>
+                <td>#${p.id}</td>
+                <td><strong>${escapeHtml(p.name)}</strong><div style="font-size:0.78rem;color:var(--ink-secondary);">Client #${p.client_id}</div></td>
+                <td><span class="badge ${escapeHtml(p.status)}">${escapeHtml(p.status)}</span></td>
+                <td><span class="badge ${escapeHtml(p.priority)}">${escapeHtml(p.priority)}</span></td>
+                <td style="text-align:right;white-space:nowrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="openPModal(${p.id})">Edit</button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="cancelProject(${p.id})">Cancel</button>
+                </td>
+              </tr>
+            `).join("")
+                    : `<tr><td colspan="5" style="text-align:center;color:var(--ink-muted);padding:20px;">No projects found.</td></tr>`;
+            } catch (err) { showToast(err.message, "error"); }
+            finally { loader.style.display = "none"; wrap.style.display = "block"; }
+        }
+
+        document.getElementById("p-create-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            try {
+                await apiRequest("/projects", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        client_id: Number(document.getElementById("p-client").value),
+                        name: document.getElementById("p-name").value.trim(),
+                        description: document.getElementById("p-desc").value.trim() || null,
+                        priority: document.getElementById("p-prio").value,
+                        due_date: document.getElementById("p-due").value || null,
+                    }),
+                });
+                e.target.reset();
+                showToast("Project created", "success");
+                loadProjects();
+            } catch (err) { showToast(err.message, "error"); }
+        });
+
+        function openPModal(id) {
+            const p = projectsData.find((x) => x.id === id);
+            if (!p) return;
+            document.getElementById("ep-id").value = p.id;
+            document.getElementById("ep-name").value = p.name || "";
+            document.getElementById("ep-status").value = p.status || "active";
+            document.getElementById("ep-prio").value = p.priority || "medium";
+            document.getElementById("ep-due").value = p.due_date || "";
+            document.getElementById("p-edit-modal").classList.add("open");
+        }
+        function closePModal() { document.getElementById("p-edit-modal").classList.remove("open"); }
+
+        document.getElementById("p-edit-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const id = document.getElementById("ep-id").value;
+            try {
+                await apiRequest(`/projects/${id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                        name: document.getElementById("ep-name").value.trim(),
+                        status: document.getElementById("ep-status").value,
+                        priority: document.getElementById("ep-prio").value,
+                        due_date: document.getElementById("ep-due").value || null,
+                    }),
+                });
+                closePModal();
+                showToast("Project updated", "success");
+                loadProjects();
+            } catch (err) { showToast(err.message, "error"); }
+        });
+
+        async function cancelProject(id) {
+            if (!confirm("Mark this project as cancelled?")) return;
+            try {
+                await apiRequest(`/projects/${id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: "cancelled" }),
+                });
+                showToast("Project cancelled", "success");
+                loadProjects();
+            } catch (err) { showToast(err.message, "error"); }
+        }
+
+        loadProjects();
+    </script>
+</body>
+
+</html>

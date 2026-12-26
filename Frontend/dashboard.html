@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard — RealiaOps</title>
+    <link rel="stylesheet" href="/app/assets/css/app.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="shortcut icon"
+        href="https://play-lh.googleusercontent.com/dslMt77YD34ENz_bacndm20KKVNNhhMcwr14nIGDZUols9pvTYcOi_LUaM_d3S-C0ADIHCFrpszo1grGpx4G-w"
+        type="image/x-icon">
+</head>
+
+<body>
+    <div id="app-shell-root"></div>
+
+    <template id="page-content-source">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title">Dashboard</h1>
+                <p class="page-subtitle">Here's what's happening with your business today.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary"
+                    onclick="downloadExport('/exports/summary.pdf', 'dashboard_summary.pdf')">Export PDF</button>
+                <button type="button" class="btn btn-secondary"
+                    onclick="downloadExport('/exports/summary.xlsx', 'workspace_summary.xlsx')">Export Excel</button>
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div>
+                    <div class="kpi-label">Total Clients</div>
+                    <div class="kpi-num" id="kpi-clients">—</div>
+                    <div class="kpi-delta" id="kpi-active-clients">0 active</div>
+                </div>
+                <div class="kpi-icon" style="background:#eff6ff;color:#2563eb;">👥</div>
+            </div>
+
+            <div class="kpi-card">
+                <div>
+                    <div class="kpi-label">Total Projects</div>
+                    <div class="kpi-num" id="kpi-projects">—</div>
+                    <div class="kpi-delta" id="kpi-active-proj">0 active</div>
+                </div>
+                <div class="kpi-icon" style="background:#f3e8ff;color:#7c3aed;">📁</div>
+            </div>
+
+            <div class="kpi-card">
+                <div>
+                    <div class="kpi-label">Completed Tasks</div>
+                    <div class="kpi-num" id="kpi-tasks">—</div>
+                    <div class="kpi-delta" id="kpi-work-pct">0% done</div>
+                </div>
+                <div class="kpi-icon" style="background:#ecfdf5;color:#059669;">✓</div>
+            </div>
+
+            <div class="kpi-card">
+                <div>
+                    <div class="kpi-label">Overdue Tasks</div>
+                    <div class="kpi-num" id="kpi-overdue">—</div>
+                    <div class="kpi-delta" id="kpi-due-soon" style="color:#d97706;">0 due soon</div>
+                </div>
+                <div class="kpi-icon" style="background:#fef3c7;color:#d97706;">⚡</div>
+            </div>
+        </div>
+
+        <div class="dash-bottom-grid">
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Project Completion Overview</h2>
+                    <a href="/app/analytics.html"
+                        style="font-size:0.84rem;font-weight:700;color:var(--accent);text-decoration:none;">Full
+                        Analytics →</a>
+                </div>
+                <div style="height:270px;">
+                    <canvas id="overviewChart"></canvas>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-head">
+                    <h2 class="card-title">Recent Activity</h2>
+                    <a href="/app/analytics.html#full-activity-section"
+                        style="font-size:0.84rem;font-weight:700;color:var(--accent);text-decoration:none;">View all
+                        →</a>
+                </div>
+                <div id="activity-list"></div>
+            </section>
+        </div>
+    </template>
+
+    <script src="/app/assets/js/api.js"></script>
+    <script src="/app/assets/js/shell.js"></script>
+    <script>
+        initAppLayout("dashboard");
+
+        async function loadDash() {
+            const actEl = document.getElementById("activity-list");
+            actEl.innerHTML = skeletonRows(4);
+
+            let projects = [];
+            let tasks = [];
+
+            try {
+                const s = await apiRequest("/dashboard/summary");
+                const pStatus = s.projects_by_status || {};
+                const tStatus = s.tasks_by_status || {};
+                document.getElementById("kpi-clients").textContent = s.total_clients ?? 0;
+                document.getElementById("kpi-active-clients").textContent = `${s.active_clients ?? 0} active`;
+                document.getElementById("kpi-projects").textContent = s.total_projects ?? 0;
+                document.getElementById("kpi-active-proj").textContent = `${pStatus.active ?? 0} active`;
+                document.getElementById("kpi-tasks").textContent = tStatus.done ?? 0;
+                document.getElementById("kpi-overdue").textContent = s.overdue_tasks ?? 0;
+                document.getElementById("kpi-due-soon").textContent = `${s.due_soon_tasks ?? 0} due soon`;
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+
+            try {
+                const pRes = await apiRequest("/projects");
+                projects = Array.isArray(pRes) ? pRes : pRes.items || [];
+            } catch { }
+
+            try {
+                const tRes = await apiRequest("/tasks");
+                tasks = Array.isArray(tRes) ? tRes : tRes.items || [];
+            } catch { }
+
+            const doneCount = tasks.filter((t) => t.status === "done").length;
+            const workPct = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+            document.getElementById("kpi-work-pct").textContent = `${workPct}% of ${tasks.length} tasks done`;
+
+            const labels = projects.length ? projects.map((p) => p.name || `Project #${p.id}`) : ["No Projects"];
+            const values = projects.length
+                ? projects.map((p) => {
+                    if (p.status === "completed") return 100;
+                    const pTasks = tasks.filter((t) => Number(t.project_id) === Number(p.id));
+                    if (pTasks.length) {
+                        return Math.round((pTasks.filter((t) => t.status === "done").length / pTasks.length) * 100);
+                    }
+                    return p.status === "active" ? 50 : 10;
+                })
+                : [0];
+
+            new Chart(document.getElementById("overviewChart"), {
+                type: "bar",
+                data: {
+                    labels,
+                    datasets: [{
+                        label: "Completion %",
+                        data: values,
+                        backgroundColor: "#2563eb",
+                        borderRadius: 6,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, max: 100 } },
+                },
+            });
+
+            try {
+                const res = await apiRequest("/activity-logs");
+                const logs = Array.isArray(res) ? res : res.items || [];
+                actEl.innerHTML = logs.length
+                    ? logs.slice(0, 6).map((l) => {
+                        const title = formatLogDetail(l.event_type || l.action || "Workspace Update");
+                        const meta = `${l.entity_type || ""} ${l.entity_id ? `#${l.entity_id}` : ""}`.trim();
+                        const detailStr = formatLogDetail(l.details);
+                        const sub = [meta, detailStr].filter(Boolean).join(" • ");
+                        return `
+                <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-light);">
+                  <div class="kpi-icon" style="background:#eff6ff;color:#2563eb;width:32px;height:32px;font-size:0.85rem;">•</div>
+                  <div style="flex:1;">
+                    <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(title)}</div>
+                    <div style="font-size:0.78rem;color:var(--ink-secondary);">${escapeHtml(sub)}</div>
+                  </div>
+                </div>
+              `;
+                    }).join("")
+                    : `<p style="color:var(--ink-muted);font-size:0.86rem;">No recent activity yet.</p>`;
+            } catch {
+                actEl.innerHTML = `<p style="color:var(--ink-muted);font-size:0.86rem;">Activity logs visible to Admin / Manager.</p>`;
+            }
+        }
+
+        loadDash();
+    </script>
+</body>
+
+</html>
